@@ -68,3 +68,15 @@
 - **What's next:**
   - Add **spatial incidents (fire risk & fire station)** — e.g., overloaded/industrial zones carry fire risk that can spread unless covered by a Fire Station — or **Land Value / Districts** so high-value neighborhoods unlock Lv.3 density and higher tax tiers.
 
+### Run 4 — 2026-12-24 (Golden-Hour Sunset Visual Renderer Upgrade)
+- **What was done:**
+  - **Warm golden-hour sunset palette & lighting (`src/renderer.js`, `styles.css`):** replaced the cool flat backdrop with a warm peach-gold-to-rose sunset canvas gradient, soft top-left solar bloom, layered diorama drop shadow, diagonal golden-hour light wash over the world, and harmonized warm UI surfaces/swatches/progress gradient.
+  - **Lush meadow terrain & seamless turquoise river (`src/renderer.js`):** upgraded grass to rich multi-tone sunlit emerald variations driven by smooth rolling meadow noise with painterly grass blades and wildflowers; upgraded river water to vibrant seamless turquoise with warm sandy riverbanks, animated pale-aqua shallows/foam, flowing wave ribbons, and sparkling golden sunset glints.
+  - **Colorful pitched roofs & glowing warm windows (`src/renderer.js`):** redesigned Lv.1–Lv.3 residential houses and apartments with pitched/hip roofs in bright red, blue, purple, and turquoise plus warm amber-gold glowing windows (which dim automatically when unpowered for instant visual feedback); upgraded commercial shops/towers, sawtooth orange-terracotta factories with sunset-lit smoke puffs, warm sandstone-curbed roads, river bridges, and oriented vehicles with soft headlight beams.
+  - **Blooming parks, crisp wind turbines & clinic (`src/renderer.js`):** added sakura-pink blooming corner trees with drifting petals and an animated turquoise fountain in parks; upgraded wind turbines with tapered white masts, sculptural 3-blade rotors, and animated ground shadows; upgraded clinics with crisp 2.5D white-and-sky architecture and a high-contrast rooftop red cross emblem.
+  - **Clarity of gameplay states & overlays (`src/renderer.js`):** kept status badges (`⚡` no power / red-rimmed brownout, `!` service overload / disconnected) and `Трафик` / `Счастье` / `Смог` / `Службы` overlays drawn above the sunset lighting pass with dark pill backdrops for contrast, plus a subtle ambient smog hint on heavily polluted tiles. Zero gameplay, simulation, or save-format changes.
+- **Tested:**
+  - `npm test`: **15/15 passed**.
+  - `python3 scripts/build-playable.py` + `node --check` on inlined bundle: OK (`152,359` bytes, clean syntax).
+  - Visual browser verification (1280×800, 0 console/page errors): verified starter hamlet, grown Lv.1–Lv.3 houses, clinics, blooming parks, wind turbine, factories, bridge over river, unpowered `⚡` badge + dark windows, and `Службы` / `Смог` overlays.
+
