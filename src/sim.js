@@ -13,6 +13,7 @@ import {
   INITIAL_FUNDS,
   DEFAULT_TAX_RATE,
   MILESTONES,
+  LAND_VALUE_THRESHOLDS,
 } from './constants.js';
 import { generateTerrain } from './mapgen.js';
 
@@ -25,6 +26,32 @@ const DIRS = [
 
 export function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
+}
+
+export function getLandValueTier(landValue) {
+  if (landValue >= LAND_VALUE_THRESHOLDS.PRIME) return 'Элитный';
+  if (landValue >= LAND_VALUE_THRESHOLDS.LEVEL_3) return 'Престижный';
+  if (landValue >= LAND_VALUE_THRESHOLDS.LEVEL_2) return 'Обычный';
+  return 'Дешёвый';
+}
+
+export function getLandValueTaxFactor(tile) {
+  const lv = clamp(tile?.landValue ?? 0, 0, 100);
+  if (tile?.type === TILE_TYPE.INDUSTRIAL) {
+    return 0.75 + (lv / 100) * 0.5;
+  }
+  return 0.65 + (lv / 100) * 0.85;
+}
+
+export function getMaxZoneLevel(tile) {
+  if (!tile || !tile.powered) return 1;
+  if (tile.type === TILE_TYPE.INDUSTRIAL) return 3;
+  if (tile.type === TILE_TYPE.RESIDENTIAL || tile.type === TILE_TYPE.COMMERCIAL) {
+    if (tile.landValue >= LAND_VALUE_THRESHOLDS.LEVEL_3) return 3;
+    if (tile.landValue >= LAND_VALUE_THRESHOLDS.LEVEL_2) return 2;
+    return 1;
+  }
+  return 3;
 }
 
 export function isRoadLike(tile) {
@@ -94,6 +121,7 @@ export function createCity({
       powerOverloadedZones: 0,
       clinicOverloadedZones: 0,
       unemployment: 0,
+      avgLandValue: 0,
     },
     budget: {
       residentialTax: 0,
@@ -364,6 +392,7 @@ export function recomputeSimulationFields(city) {
       tile.traffic = 0;
       tile.pollution = 0;
       tile.parkBonus = 0;
+      tile.landValue = 0;
       tile.powered = false;
       tile.powerOverload = false;
       tile.clinicCovered = false;
@@ -585,6 +614,60 @@ export function recomputeSimulationFields(city) {
       }
     }
   }
+
+  // Pass 2c: Land Value (0..100) from roads, riverfront, parks, power, clinic, and smog
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const tile = grid[y][x];
+      if (tile.terrain === TERRAIN.WATER) {
+        tile.landValue = 0;
+        continue;
+      }
+
+      let roadScore = 0;
+      if (isRoadLike(tile)) {
+        roadScore = 14;
+      } else {
+        let minRoadDist = Infinity;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const nb = getTile(city, x + dx, y + dy);
+            if (isRoadLike(nb)) {
+              const d = Math.hypot(dx, dy);
+              if (d < minRoadDist) minRoadDist = d;
+            }
+          }
+        }
+        if (minRoadDist <= 1.05) roadScore = 14;
+        else if (minRoadDist <= 2.3) roadScore = 6;
+      }
+
+      let minWaterDist = Infinity;
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const nb = getTile(city, x + dx, y + dy);
+          if (nb && nb.terrain === TERRAIN.WATER) {
+            const d = Math.hypot(dx, dy);
+            if (d < minWaterDist) minWaterDist = d;
+          }
+        }
+      }
+      const riverScore =
+        minWaterDist <= 1.5 ? 18 : minWaterDist <= 2.5 ? 10 : minWaterDist <= 3.2 ? 4 : 0;
+
+      const parkScore = Math.min(26, tile.parkBonus * 2.2);
+      const powerScore = tile.powered ? 12 : 0;
+      const clinicScore = tile.clinicCovered ? 10 : 0;
+      const smogPenalty = Math.min(38, tile.pollution * 1.8);
+
+      tile.landValue = clamp(
+        Math.round(24 + roadScore + riverScore + parkScore + powerScore + clinicScore - smogPenalty),
+        0,
+        100
+      );
+    }
+  }
+
   const modifierHappiness = (city.modifiers || []).reduce((sum, m) => sum + m.happiness, 0);
   const debtPenalty = city.funds < 0 ? -12 : 0;
 
@@ -740,16 +823,44 @@ export function recomputeSimulationFields(city) {
     100
   );
 
-  // Pass 6: Budget
+  // Pass 6: Budget (taxes scale per-tile by power and landValue)
   const taxFactor = city.taxRate / DEFAULT_TAX_RATE;
-  const poweredJobs =
-    commercials.filter((c) => c.powered).reduce((a, c) => a + c.jobs, 0) +
-    industries.filter((c) => c.powered).reduce((a, c) => a + c.jobs, 0);
-  const powerTaxFactor = powerDemand > 0 ? 0.55 + 0.45 * ((poweredPop + poweredJobs) / Math.max(1, powerDemand)) : 1;
-  const residentialTax = Math.round(population * 1.6 * taxFactor * powerTaxFactor);
-  const commercialTax = Math.round(commercialJobs * 2.2 * taxFactor * powerTaxFactor);
-  const industrialTax = Math.round(industrialJobs * 2.4 * taxFactor * powerTaxFactor);
+  const residentialTax = Math.round(
+    residentials.reduce(
+      (sum, r) => sum + r.population * 1.6 * taxFactor * (r.powered ? 1 : 0.55) * getLandValueTaxFactor(r),
+      0
+    )
+  );
+  const commercialTax = Math.round(
+    commercials.reduce(
+      (sum, c) => sum + c.jobs * 2.2 * taxFactor * (c.powered ? 1 : 0.55) * getLandValueTaxFactor(c),
+      0
+    )
+  );
+  const industrialTax = Math.round(
+    industries.reduce(
+      (sum, ind) => sum + ind.jobs * 2.4 * taxFactor * (ind.powered ? 1 : 0.55) * getLandValueTaxFactor(ind),
+      0
+    )
+  );
   const totalRevenue = residentialTax + commercialTax + industrialTax;
+
+  let avgLandValue = 0;
+  if (zones.length > 0) {
+    avgLandValue = Math.round(zones.reduce((sum, z) => sum + z.landValue, 0) / zones.length);
+  } else {
+    let landCount = 0;
+    let landSum = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (grid[y][x].terrain !== TERRAIN.WATER) {
+          landCount++;
+          landSum += grid[y][x].landValue;
+        }
+      }
+    }
+    avgLandValue = landCount > 0 ? Math.round(landSum / landCount) : 0;
+  }
 
   const roadUpkeep = roadCount * TOOL_META[TOOLS.ROAD].upkeep + bridgeCount * TOOL_META[TOOLS.ROAD].bridgeUpkeep;
   const parkUpkeep = parkCount * TOOL_META[TOOLS.PARK].upkeep;
@@ -785,6 +896,7 @@ export function recomputeSimulationFields(city) {
     powerOverloadedZones,
     clinicOverloadedZones,
     unemployment,
+    avgLandValue,
   };
 
   city.budget = {
@@ -843,6 +955,8 @@ export function stepSimulation(city, rng = Math.random) {
         }
       }
 
+      const maxAllowedLevel = getMaxZoneLevel(tile);
+
       if (tile.happiness < 28 || localDemand < -45) {
         tile.growth = Math.max(0, tile.growth - 18);
         if (tile.level > 0 && tile.growth === 0 && rng() < 0.3) {
@@ -854,19 +968,17 @@ export function stepSimulation(city, rng = Math.random) {
         tile.happiness >= 38 &&
         maxAdjCongestion < 1.85 &&
         city.funds >= 0 &&
-        (tile.powered || tile.level < 1)
+        tile.level < maxAllowedLevel
       ) {
         const speedBonus = (tile.happiness - 35) * 0.45 + Math.max(0, localDemand) * 0.28;
         const congestionDrag = Math.max(0, (maxAdjCongestion - 0.8) * 18);
         const delta = Math.max(4, Math.round((14 + speedBonus - congestionDrag) * (0.75 + rng() * 0.5)));
         tile.growth += delta;
 
-        if (tile.growth >= 100 && tile.level < 3) {
+        if (tile.growth >= 100 && tile.level < maxAllowedLevel) {
           tile.level += 1;
           tile.growth = 0;
           updateTileCapacity(tile);
-        } else if (tile.level >= 3) {
-          tile.growth = 100;
         }
       }
     }

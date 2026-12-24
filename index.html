@@ -105,6 +105,7 @@
             <button class="overlay-btn" data-overlay="happiness" title="Клавиша H">Счастье</button>
             <button class="overlay-btn" data-overlay="pollution" title="Клавиша P">Смог</button>
             <button class="overlay-btn" data-overlay="services" title="Клавиша S: электричество и клиники">Службы</button>
+            <button class="overlay-btn" data-overlay="landValue" title="Клавиша L: ценность земли и районы">Земля</button>
           </div>
 
           <div class="zoom-bar" role="group" aria-label="Масштаб">
@@ -202,7 +203,7 @@
               <strong id="tax-rate-value">9%</strong>
             </div>
             <input id="tax-slider" type="range" min="3" max="18" step="1" value="9" />
-            <p class="muted-note">Низкие налоги — счастье и спрос выше. Высокие — казна пополняется быстрее, но жители недовольны.</p>
+            <p class="muted-note">Низкие налоги — счастье и спрос выше. Налоговая база масштабируется от ценности земли (до ×1.5 в элитных районах).</p>
           </div>
 
           <div class="ledger-grid">
@@ -211,6 +212,7 @@
               <div class="ledger-line"><span>Налог с жилья</span><span id="bud-res">$0</span></div>
               <div class="ledger-line"><span>Налог с коммерции</span><span id="bud-com">$0</span></div>
               <div class="ledger-line"><span>Налог с заводов</span><span id="bud-ind">$0</span></div>
+              <div class="ledger-line"><span>Ср. ценность земли</span><span id="bud-land-value">—</span></div>
               <div class="ledger-line ledger-total"><span>Всего доходов</span><span id="bud-rev">$0</span></div>
             </div>
             <div class="ledger-box">
@@ -287,8 +289,8 @@
               <p>Карточка слева показывает цель: рост населения открывает статусы от Посёлка до Мегаполиса и гранты штата. Каждые полгода город ставит вас перед выбором — у каждого решения есть цена.</p>
             </div>
             <div class="help-block">
-              <h3>5. Счастье, смог, трафик</h3>
-              <p>Заводы дымят: держите их подальше от жилья или буферизуйте парками. Слой <strong>Трафик</strong> покажет пробки — лечится параллельными дорогами и кольцами.</p>
+              <h3>5. Ценность земли, смог, трафик</h3>
+              <p>Дороги, река, парки, энергия и клиники повышают ценность земли, а смог от заводов — снижает. Для жилья и коммерции <strong>ур. 2</strong> требует ценность <strong>40+</strong>, <strong>ур. 3</strong> — <strong>56+</strong>; налоги тоже растут от цены земли. Смотрите слой <strong>Земля (L)</strong>.</p>
             </div>
             <div class="help-block">
               <h3>6. Казна и долг</h3>
@@ -298,7 +300,7 @@
           <div class="shortcut-strip">
             <span><strong>1–9</strong> Инструменты</span>
             <span><strong>Пробел</strong> Пауза</span>
-            <span><strong>T / H / P / S</strong> Слои</span>
+            <span><strong>T / H / P / S / L</strong> Слои</span>
             <span><strong>Правая кнопка</strong> Панорама</span>
             <span><strong>Колесо</strong> Масштаб</span>
           </div>

@@ -80,3 +80,14 @@
   - `python3 scripts/build-playable.py` + `node --check` on inlined bundle: OK (`152,359` bytes, clean syntax).
   - Visual browser verification (1280×800, 0 console/page errors): verified starter hamlet, grown Lv.1–Lv.3 houses, clinics, blooming parks, wind turbine, factories, bridge over river, unpowered `⚡` badge + dark windows, and `Службы` / `Смог` overlays.
 
+### Run 5 — 2026-12-24 (Land Value, Districts & Tax Scaling — Issue #1)
+- **What was done:**
+  - **Land value simulation (`src/sim.js`, `src/mapgen.js`, `src/constants.js`):** implemented per-tile `landValue` (`0–100`) driven by roads (`+14` adjacent / `+6` within 2 tiles), riverfront (`+18`/`+10`/`+4`), parks (`+2.2× parkBonus`, up to `+26`), active power (`+12`), clinic coverage (`+10`), and industrial smog penalty (`-1.8× pollution`, up to `-38`). Added `avgLandValue` city metric and district tiers (`Дешёвый` `<40`, `Обычный` `40–55`, `Престижный` `56–74`, `Элитный` `75+`).
+  - **Growth gating & tax scaling (`src/sim.js`):** Residential and Commercial upgrades now require `landValue >= 40` for `Lv.2` and `landValue >= 56` for `Lv.3` (in addition to power). Per-tile tax revenue scales by land value (`0.65×–1.50×` for R/C, `0.75×–1.25×` for I), making parks, waterfront planning, clinics, and smog isolation directly pay off economically.
+  - **`Земля` overlay, Inspector & Budget UI (`src/renderer.js`, `src/main.js`, `index.html`):** added the `Земля` map overlay (`L` shortcut) with tier heatmap and numeric tile values, updated Tile Inspector to show land value, district tier, tax multiplier, and growth-lock reasons (`Нужна земля 40+`/`56+`), and added average land value + tax scaling notes in the Budget and Help modals.
+- **Tested:**
+  - `npm test`: **20/20 passed** (15 existing + 5 new tests in `tests/landvalue.test.js` covering all 6 land-value factors, Lv.2/Lv.3 gating, smog blocking Lv.2, tax scaling, and save/load recomputation).
+  - `npm run test:e2e`: passed with 0 console/page errors (including `Земля` overlay toggle).
+  - `python3 scripts/build-playable.py` + `node --check` on inlined bundle: OK (`159,718` bytes, clean syntax).
+- **What's next:**
+  - **Issue #2 (`v0.3: Пожары и пожарная служба`):** add spatial fire risk from industrial zones and power overloads, a Fire Station service with coverage radius and upkeep, and real fire/damage consequences for unprotected districts.

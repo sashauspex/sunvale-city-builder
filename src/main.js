@@ -6,6 +6,7 @@ import {
   TERRAIN,
   ROAD_CAPACITY,
   SAVE_STORAGE_KEY,
+  LAND_VALUE_THRESHOLDS,
 } from './constants.js';
 import {
   createCity,
@@ -20,6 +21,8 @@ import {
   getPendingEvent,
   resolveEvent,
   getGoalProgress,
+  getLandValueTier,
+  getLandValueTaxFactor,
 } from './sim.js';
 import { CityRenderer } from './renderer.js';
 import { sound } from './audio.js';
@@ -181,6 +184,10 @@ function updateUI() {
   document.getElementById('bud-res').textContent = `$${budget.residentialTax}`;
   document.getElementById('bud-com').textContent = `$${budget.commercialTax}`;
   document.getElementById('bud-ind').textContent = `$${budget.industrialTax}`;
+  const budLandEl = document.getElementById('bud-land-value');
+  if (budLandEl) {
+    budLandEl.textContent = `${metrics.avgLandValue} (${getLandValueTier(metrics.avgLandValue)})`;
+  }
   document.getElementById('bud-rev').textContent = `$${budget.totalRevenue}`;
   document.getElementById('bud-road').textContent = `$${budget.roadUpkeep}`;
   document.getElementById('bud-park').textContent = `$${budget.parkUpkeep}`;
@@ -235,24 +242,41 @@ function updateInspector() {
   titleEl.textContent = formatTileName(target);
   coordsEl.textContent = `(${target.x}, ${target.y})`;
 
+  const formatZoneGrowth = (t) => {
+    if (t.level >= 3) return 'Макс. уровень';
+    if (!t.powered && t.level >= 1) return 'Нужна энергия ⚡';
+    if (t.type === TILE_TYPE.RESIDENTIAL || t.type === TILE_TYPE.COMMERCIAL) {
+      if (t.level === 1 && t.landValue < LAND_VALUE_THRESHOLDS.LEVEL_2) {
+        return `Нужна земля ${LAND_VALUE_THRESHOLDS.LEVEL_2}+`;
+      }
+      if (t.level === 2 && t.landValue < LAND_VALUE_THRESHOLDS.LEVEL_3) {
+        return `Нужна земля ${LAND_VALUE_THRESHOLDS.LEVEL_3}+`;
+      }
+    }
+    return `${t.growth}%`;
+  };
+
   const rows = [];
   if (isRoadLike(target)) {
     const pct = Math.round((target.traffic / ROAD_CAPACITY) * 100);
     rows.push(['Загрузка', `${target.traffic} / ${ROAD_CAPACITY} (${pct}%)`]);
     rows.push(['Содержание', target.type === TILE_TYPE.BRIDGE ? '$3/мес' : '$1/мес']);
+    if (target.terrain !== TERRAIN.WATER) {
+      rows.push(['Ценность земли', `${target.landValue} (${getLandValueTier(target.landValue)})`]);
+    }
   } else if (target.type !== TILE_TYPE.EMPTY) {
     rows.push(['Дорога', target.connected ? 'Есть' : 'Нет дороги!']);
     if (target.type === TILE_TYPE.RESIDENTIAL) {
       rows.push(['Жителей', `${target.population}`]);
       rows.push(['Счастье', `${target.happiness}%`]);
-      rows.push(['Рост', target.level >= 3 ? 'Макс. уровень' : `${target.growth}%`]);
+      rows.push(['Рост', formatZoneGrowth(target)]);
     } else if (target.type === TILE_TYPE.COMMERCIAL || target.type === TILE_TYPE.INDUSTRIAL) {
       rows.push(['Рабочих мест', `${target.jobs}`]);
       rows.push(['Счастье', `${target.happiness}%`]);
-      rows.push(['Рост', target.level >= 3 ? 'Макс. уровень' : `${target.growth}%`]);
+      rows.push(['Рост', formatZoneGrowth(target)]);
     } else if (target.type === TILE_TYPE.PARK) {
       rows.push(['Содержание', '$3/мес']);
-      rows.push(['Эффект', 'Счастье рядом']);
+      rows.push(['Эффект', 'Счастье и земля рядом']);
     }
     if (target.type === TILE_TYPE.POWER) {
       const cap = target.serviceCapacity || 240;
@@ -288,6 +312,14 @@ function updateInspector() {
         ]);
       }
     }
+    rows.push(['Ценность земли', `${target.landValue} (${getLandValueTier(target.landValue)})`]);
+    if (
+      target.type === TILE_TYPE.RESIDENTIAL ||
+      target.type === TILE_TYPE.COMMERCIAL ||
+      target.type === TILE_TYPE.INDUSTRIAL
+    ) {
+      rows.push(['Налог (земля)', `×${getLandValueTaxFactor(target).toFixed(2)}`]);
+    }
     rows.push(['Загрязнение', `${Math.round(target.pollution)}`]);
     rows.push(['Бонус парка', `+${Math.round(target.parkBonus)}`]);
   } else {
@@ -297,6 +329,9 @@ function updateInspector() {
       [TERRAIN.FOREST]: 'Лес',
     };
     rows.push(['Местность', terrainNames[target.terrain] || target.terrain]);
+    if (target.terrain !== TERRAIN.WATER) {
+      rows.push(['Ценность земли', `${target.landValue} (${getLandValueTier(target.landValue)})`]);
+    }
     rows.push(['Загрязнение', `${Math.round(target.pollution)}`]);
     rows.push(['Привлекательность', `+${Math.round(target.parkBonus)}`]);
   }
@@ -722,6 +757,8 @@ window.addEventListener('keydown', (e) => {
     setOverlay(state.overlay === OVERLAYS.POLLUTION ? OVERLAYS.NONE : OVERLAYS.POLLUTION);
   } else if (k === 's') {
     setOverlay(state.overlay === OVERLAYS.SERVICES ? OVERLAYS.NONE : OVERLAYS.SERVICES);
+  } else if (k === 'l') {
+    setOverlay(state.overlay === OVERLAYS.LAND_VALUE ? OVERLAYS.NONE : OVERLAYS.LAND_VALUE);
   } else if (k === '?') {
     openModal('modal-help');
   } else if (k === 'escape') {

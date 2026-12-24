@@ -27,6 +27,7 @@ export function createEmptyTile(x, y, terrain = TERRAIN.GRASS, variant = 0) {
     traffic: 0,
     pollution: 0,
     parkBonus: 0,
+    landValue: 0,
     happiness: 65,
     population: 0,
     jobs: 0,
