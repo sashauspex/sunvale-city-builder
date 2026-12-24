@@ -1,4 +1,4 @@
-import { TERRAIN, TILE_TYPE, TOOLS, TOOL_META, OVERLAYS, ROAD_CAPACITY } from './constants.js';
+import { TERRAIN, TILE_TYPE, TOOLS, TOOL_META, OVERLAYS, ROAD_CAPACITY, LAND_VALUE_THRESHOLDS } from './constants.js';
 import { isRoadLike, canPlaceTool, getTile } from './sim.js';
 
 const BASE_TILE = 44;
@@ -512,6 +512,55 @@ export class CityRenderer {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(`${tile.serviceLoad}/${tile.serviceCapacity}`, cx, py + BASE_TILE - 8.5);
+        }
+      }
+    }
+
+    // 5c. Land Value & Districts overlay: red (<40), amber (40..55), emerald (56..74), purple+gold (75+)
+    if (state.overlay === OVERLAYS.LAND_VALUE) {
+      for (let y = 0; y < city.height; y++) {
+        for (let x = 0; x < city.width; x++) {
+          const tile = city.grid[y][x];
+          if (tile.terrain === TERRAIN.WATER) continue;
+          const lv = tile.landValue ?? 0;
+          const px = x * BASE_TILE;
+          const py = y * BASE_TILE;
+
+          let fill = 'rgba(239, 68, 68, 0.34)';
+          if (lv >= LAND_VALUE_THRESHOLDS.PRIME) fill = 'rgba(139, 92, 246, 0.48)';
+          else if (lv >= LAND_VALUE_THRESHOLDS.LEVEL_3) fill = 'rgba(16, 185, 129, 0.42)';
+          else if (lv >= LAND_VALUE_THRESHOLDS.LEVEL_2) fill = 'rgba(234, 179, 8, 0.38)';
+
+          ctx.fillStyle = fill;
+          ctx.fillRect(px + 1.5, py + 1.5, BASE_TILE - 3, BASE_TILE - 3);
+
+          if (lv >= LAND_VALUE_THRESHOLDS.PRIME) {
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(px + 2.5, py + 2.5, BASE_TILE - 5, BASE_TILE - 5);
+          }
+
+          const isZone =
+            tile.type === TILE_TYPE.RESIDENTIAL ||
+            tile.type === TILE_TYPE.COMMERCIAL ||
+            tile.type === TILE_TYPE.INDUSTRIAL;
+          if (isZone) {
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.fillRect(px + 8, py + BASE_TILE - 16, BASE_TILE - 16, 12);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 9.5px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${lv}`, px + BASE_TILE / 2, py + BASE_TILE - 10);
+          } else if (!isRoadLike(tile)) {
+            ctx.font = 'bold 9.5px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+            ctx.fillText(`${lv}`, px + BASE_TILE / 2 + 0.7, py + BASE_TILE / 2 + 0.7);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.fillText(`${lv}`, px + BASE_TILE / 2, py + BASE_TILE / 2);
+          }
         }
       }
     }

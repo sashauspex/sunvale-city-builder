@@ -90,9 +90,10 @@ def main():
             services_text = page.locator("#metric-services").text_content().strip()
             assert "%" in services_text, f"Expected services metric, got {services_text}"
 
-            # Toggle Traffic + Services overlays & Help modal
+            # Toggle Traffic + Services + Land Value overlays & Help modal
             page.click('[data-overlay="traffic"]')
             page.click('[data-overlay="services"]')
+            page.click('[data-overlay="landValue"]')
             page.click("#btn-help")
             page.click("#btn-help-start")
 

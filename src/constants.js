@@ -76,7 +76,7 @@ export const TOOL_META = {
     shortcut: '6',
     cost: 35,
     upkeep: 3,
-    description: 'Зелёный сквер: счастье рядом и буфер от промышленного смога.',
+    description: 'Зелёный сквер: счастье, рост ценности земли (нужен для ур. 3) и буфер от смога.',
   },
   [TOOLS.POWER]: {
     id: TOOLS.POWER,
@@ -96,7 +96,7 @@ export const TOOL_META = {
     upkeep: 18,
     radius: 4,
     capacity: 300,
-    description: 'Клиника: +счастье жилью в радиусе 4, обслуживает до 300 жителей. Нужна дорога рядом.',
+    description: 'Клиника: +счастье жилью и ценность земли в радиусе 4, до 300 жителей. Нужна дорога рядом.',
   },
   [TOOLS.BULLDOZE]: {
     id: TOOLS.BULLDOZE,
@@ -113,6 +113,13 @@ export const OVERLAYS = {
   HAPPINESS: 'happiness',
   POLLUTION: 'pollution',
   SERVICES: 'services',
+  LAND_VALUE: 'landValue',
+};
+
+export const LAND_VALUE_THRESHOLDS = {
+  LEVEL_2: 40,
+  LEVEL_3: 56,
+  PRIME: 75,
 };
 
 export const LEVEL_POPULATION = [2, 12, 28, 52]; // Lv 0 (lot) .. Lv 3
