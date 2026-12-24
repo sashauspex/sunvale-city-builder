@@ -1,4 +1,4 @@
-import { TERRAIN, TILE_TYPE, OVERLAYS, ROAD_CAPACITY } from './constants.js';
+import { TERRAIN, TILE_TYPE, TOOLS, TOOL_META, OVERLAYS, ROAD_CAPACITY } from './constants.js';
 import { isRoadLike, canPlaceTool, getTile } from './sim.js';
 
 const BASE_TILE = 44;
@@ -278,7 +278,7 @@ export class CityRenderer {
           this.drawIndustrial(ctx, px, py, tile.level, timeSec);
         }
 
-        // No-power badge for zones
+        // No-power / overload badge for zones
         if (
           (tile.type === TILE_TYPE.RESIDENTIAL ||
             tile.type === TILE_TYPE.COMMERCIAL ||
@@ -286,18 +286,38 @@ export class CityRenderer {
           !tile.powered &&
           tile.level > 0
         ) {
-          ctx.fillStyle = '#334155';
-          ctx.strokeStyle = '#facc15';
+          ctx.fillStyle = tile.powerOverload ? '#7f1d1d' : '#334155';
+          ctx.strokeStyle = tile.powerOverload ? '#ef4444' : '#facc15';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(px + 9, py + 9, 6.5, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = '#facc15';
+          ctx.fillStyle = tile.powerOverload ? '#fca5a5' : '#facc15';
           ctx.font = 'bold 9px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('⚡', px + 9, py + 9.5);
+        }
+
+        // Service overload badge on power plant or clinic
+        if (
+          (tile.type === TILE_TYPE.POWER || tile.type === TILE_TYPE.CLINIC) &&
+          tile.connected &&
+          tile.serviceOverloaded
+        ) {
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(px + BASE_TILE - 9, py + 9, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('!', px + BASE_TILE - 9, py + 9.5);
         }
 
         // Disconnected warning badge
@@ -349,7 +369,7 @@ export class CityRenderer {
       }
     }
 
-    // 5b. Services overlay: powered zones green, unpowered red, clinic coverage ring
+    // 5b. Services overlay: powered green, overload amber, out-of-range red, clinic borders, service load
     if (state.overlay === OVERLAYS.SERVICES) {
       for (let y = 0; y < city.height; y++) {
         for (let x = 0; x < city.width; x++) {
@@ -359,19 +379,61 @@ export class CityRenderer {
             tile.type === TILE_TYPE.COMMERCIAL ||
             tile.type === TILE_TYPE.INDUSTRIAL;
           if (isZone) {
-            ctx.fillStyle = tile.powered ? 'rgba(34,197,94,0.38)' : 'rgba(239,68,68,0.45)';
+            ctx.fillStyle = tile.powered
+              ? 'rgba(34,197,94,0.38)'
+              : tile.powerOverload
+                ? 'rgba(245,158,11,0.52)'
+                : 'rgba(239,68,68,0.45)';
             ctx.fillRect(x * BASE_TILE + 2, y * BASE_TILE + 2, BASE_TILE - 4, BASE_TILE - 4);
           }
           if (tile.type === TILE_TYPE.RESIDENTIAL && tile.clinicCovered) {
             ctx.strokeStyle = 'rgba(2,132,199,0.9)';
             ctx.lineWidth = 2;
             ctx.strokeRect(x * BASE_TILE + 4, y * BASE_TILE + 4, BASE_TILE - 8, BASE_TILE - 8);
+          } else if (tile.type === TILE_TYPE.RESIDENTIAL && tile.clinicOverload) {
+            ctx.save();
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = 'rgba(225,29,72,0.9)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x * BASE_TILE + 4, y * BASE_TILE + 4, BASE_TILE - 8, BASE_TILE - 8);
+            ctx.restore();
           }
+        }
+      }
+
+      // Service radii & load pills
+      for (let y = 0; y < city.height; y++) {
+        for (let x = 0; x < city.width; x++) {
+          const tile = city.grid[y][x];
+          if ((tile.type !== TILE_TYPE.POWER && tile.type !== TILE_TYPE.CLINIC) || !tile.connected) continue;
+          const isPower = tile.type === TILE_TYPE.POWER;
+          const r = isPower ? TOOL_META[TOOLS.POWER].radius : TOOL_META[TOOLS.CLINIC].radius;
+          const cx = (x + 0.5) * BASE_TILE;
+          const cy = (y + 0.5) * BASE_TILE;
+
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = isPower ? 'rgba(202,138,4,0.65)' : 'rgba(2,132,199,0.65)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, (r + 0.3) * BASE_TILE, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          const px = x * BASE_TILE;
+          const py = y * BASE_TILE;
+          ctx.fillStyle = tile.serviceOverloaded ? 'rgba(185,28,28,0.9)' : 'rgba(15,23,42,0.82)';
+          ctx.fillRect(px + 3, py + BASE_TILE - 14, BASE_TILE - 6, 11);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${tile.serviceLoad}/${tile.serviceCapacity}`, cx, py + BASE_TILE - 8.5);
         }
       }
     }
 
-    // 6. Placement preview (single tile or drag line)
+    // 6. Placement preview (single tile or drag line) & service/park/smog radius preview
     if (state.previewTiles && state.previewTiles.length > 0) {
       for (const pt of state.previewTiles) {
         const check = canPlaceTool(city, pt.x, pt.y, state.tool);
@@ -391,6 +453,31 @@ export class CityRenderer {
       ctx.strokeStyle = isInspect ? '#2563eb' : check.ok ? '#059669' : '#dc2626';
       ctx.lineWidth = 2;
       ctx.strokeRect(px + 1.5, py + 1.5, BASE_TILE - 3, BASE_TILE - 3);
+
+      const previewRadius =
+        state.tool === TOOLS.POWER
+          ? { r: TOOL_META[TOOLS.POWER].radius + 0.3, stroke: 'rgba(202, 138, 4, 0.85)', fill: 'rgba(250, 204, 21, 0.12)' }
+          : state.tool === TOOLS.CLINIC
+            ? { r: TOOL_META[TOOLS.CLINIC].radius + 0.3, stroke: 'rgba(2, 132, 199, 0.85)', fill: 'rgba(56, 189, 248, 0.12)' }
+            : state.tool === TOOLS.PARK
+              ? { r: 3.1, stroke: 'rgba(22, 163, 74, 0.78)', fill: 'rgba(34, 197, 94, 0.1)' }
+              : state.tool === TOOLS.INDUSTRIAL
+                ? { r: 3.1, stroke: 'rgba(180, 83, 9, 0.75)', fill: 'rgba(217, 119, 6, 0.1)' }
+                : null;
+      if (previewRadius) {
+        const cx = (state.hoverTile.x + 0.5) * BASE_TILE;
+        const cy = (state.hoverTile.y + 0.5) * BASE_TILE;
+        ctx.save();
+        ctx.fillStyle = previewRadius.fill;
+        ctx.beginPath();
+        ctx.arc(cx, cy, previewRadius.r * BASE_TILE, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = previewRadius.stroke;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 7. Selected tile highlight

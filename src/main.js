@@ -142,8 +142,19 @@ function updateUI() {
 
   document.getElementById('metric-services').textContent =
     `${metrics.powerCoverage}% / ${metrics.clinicCoverage}%`;
-  document.getElementById('metric-services-note').textContent =
-    `безработица ${metrics.unemployment}% · мощность ${metrics.powerCapacity}/${metrics.powerDemand}`;
+  const servicesNote = document.getElementById('metric-services-note');
+  const hasPowerOverload = metrics.powerDemand > metrics.powerCapacity || metrics.powerOverloadedZones > 0;
+  const hasClinicOverload = metrics.clinicOverloadedZones > 0;
+  if (hasPowerOverload) {
+    servicesNote.textContent = `ПЕРЕГРУЗКА ⚡ ${metrics.powerCapacity}/${metrics.powerDemand} · безраб. ${metrics.unemployment}%`;
+    servicesNote.className = 'metric-sub text-neg';
+  } else if (hasClinicOverload) {
+    servicesNote.textContent = `Клиники переполнены ✚ · мощность ${metrics.powerCapacity}/${metrics.powerDemand}`;
+    servicesNote.className = 'metric-sub text-warn';
+  } else {
+    servicesNote.textContent = `безработица ${metrics.unemployment}% · мощность ${metrics.powerCapacity}/${metrics.powerDemand}`;
+    servicesNote.className = 'metric-sub';
+  }
 
   const goal = getGoalProgress(city);
   document.getElementById('goal-title').textContent = goal.currentTitle;
@@ -152,11 +163,13 @@ function updateUI() {
   document.getElementById('goal-note').textContent = goal.next
     ? `Цель: население ${goal.next.population} (сейчас ${goal.population}) — грант $${goal.next.grant}`
     : 'Все статусы достигнуты. Sunvale — мегаполис!';
-  document.getElementById('event-log').innerHTML = (city.eventLog || [])
-    .slice(-3)
-    .reverse()
-    .map((e) => `<div>${e.text}</div>`)
-    .join('');
+  const eventLogEl = document.getElementById('event-log');
+  eventLogEl.innerHTML = '';
+  for (const e of (city.eventLog || []).slice(-3).reverse()) {
+    const row = document.createElement('div');
+    row.textContent = e.text;
+    eventLogEl.appendChild(row);
+  }
 
   setDemandBar('demand-r-bar', demand.residential);
   setDemandBar('demand-c-bar', demand.commercial);
@@ -242,23 +255,48 @@ function updateInspector() {
       rows.push(['Эффект', 'Счастье рядом']);
     }
     if (target.type === TILE_TYPE.POWER) {
-      rows.push(['Мощность', '240, радиус 5']);
+      const cap = target.serviceCapacity || 240;
+      const load = target.serviceLoad || 0;
+      rows.push(['Нагрузка', `${load} / ${cap}${target.serviceOverloaded ? ' (перегружен!)' : ''}`]);
+      rows.push(['Радиус', '5 клеток']);
       rows.push(['Содержание', '$14/мес']);
       rows.push(['Работает', target.connected ? 'Да' : 'Нет дороги рядом!']);
     } else if (target.type === TILE_TYPE.CLINIC) {
-      rows.push(['Обслуживает', 'до 300 жителей, радиус 4']);
+      const cap = target.serviceCapacity || 300;
+      const load = target.serviceLoad || 0;
+      rows.push(['Пациенты', `${load} / ${cap}${target.serviceOverloaded ? ' (переполнена!)' : ''}`]);
+      rows.push(['Радиус', '4 клетки']);
       rows.push(['Содержание', '$18/мес']);
       rows.push(['Работает', target.connected ? 'Да' : 'Нет дороги рядом!']);
     } else {
-      rows.push(['Электричество ⚡', target.powered ? 'Есть' : 'Нет — рост ограничен']);
+      rows.push([
+        'Электричество ⚡',
+        target.powered
+          ? 'Есть'
+          : target.powerOverload
+            ? 'Перегрузка сети — нужен ветряк'
+            : 'Нет — рост ограничен',
+      ]);
       if (target.type === TILE_TYPE.RESIDENTIAL) {
-        rows.push(['Клиника ✚', target.clinicCovered ? 'В радиусе' : 'Далеко']);
+        rows.push([
+          'Клиника ✚',
+          target.clinicCovered
+            ? 'В радиусе'
+            : target.clinicOverload
+              ? 'Переполнена (нет мест)'
+              : 'Далеко',
+        ]);
       }
     }
     rows.push(['Загрязнение', `${Math.round(target.pollution)}`]);
     rows.push(['Бонус парка', `+${Math.round(target.parkBonus)}`]);
   } else {
-    rows.push(['Местность', target.terrain]);
+    const terrainNames = {
+      [TERRAIN.GRASS]: 'Луг',
+      [TERRAIN.WATER]: 'Река',
+      [TERRAIN.FOREST]: 'Лес',
+    };
+    rows.push(['Местность', terrainNames[target.terrain] || target.terrain]);
     rows.push(['Загрязнение', `${Math.round(target.pollution)}`]);
     rows.push(['Привлекательность', `+${Math.round(target.parkBonus)}`]);
   }
@@ -635,8 +673,11 @@ document.getElementById('input-import-json').addEventListener('change', async (e
 document.getElementById('btn-new-starter').addEventListener('click', () => {
   state.city = createCity({ seed: 2026, starter: true });
   state.selectedTile = null;
+  state.knownMilestones = state.city.completedMilestones.length;
+  state.speedBeforeEvent = null;
   renderer.fitToCity(state.city);
   updateUI();
+  maybeShowEvent();
   saveToStorage(true);
   closeModal('modal-save');
   showToast('Сброшено к стартовому городу.');
@@ -646,8 +687,11 @@ document.getElementById('btn-new-random').addEventListener('click', () => {
   const seed = Math.floor(Math.random() * 900000) + 1000;
   state.city = createCity({ seed, starter: true });
   state.selectedTile = null;
+  state.knownMilestones = state.city.completedMilestones.length;
+  state.speedBeforeEvent = null;
   renderer.fitToCity(state.city);
   updateUI();
+  maybeShowEvent();
   saveToStorage(true);
   closeModal('modal-save');
   showToast(`Новая карта (#${seed}).`);

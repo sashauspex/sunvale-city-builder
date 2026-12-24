@@ -47,8 +47,24 @@
   - Bundle syntax check `node --check` on the inlined single-file JS: OK. Balance sanity: idle starter 36 months → pop 104, solvent, events rotate through all 6.
   - `tests/e2e.py` updated for RU UI + goal card/services/event choice, but **not run**: no Playwright/Chrome in this environment.
 - **Known issues / Limitations:**
-  - Power capacity is displayed (capacity/demand) but shortage beyond radius coverage does not yet brown-out specific tiles.
   - Events are text choices only; no spatial disasters (fire/flood tiles) yet.
   - No undo; single-lane visual traffic unchanged from v0.1.
 - **Next Recommended Step:**
   - **Districts & land value** (desirability heatmap driving Lv.3 upgrades and rent/tax tiers) or **spatial incidents** (fire spreading from unpowered/industrial tiles, fire station service) — both deepen placement trade-offs. Then a Steam-readiness pass: Godot/Electron packaging decision, store page assets, AI-content disclosure.
+
+### Run 3 — 2026-12-24 (Service Capacity Enforcement, Brownouts & Radius Preview)
+- **What was done:**
+  - **Real power & clinic capacity enforcement (`src/sim.js`):** fixed the v0.2.0 limitation where `powerCapacity` (240 per Wind Turbine) and `clinicCapacity` (300 per Clinic) were displayed in HUD/metrics but not enforced per tile. Connected turbines and clinics now allocate capacity to covered zones in deterministic priority order (connected first, closer distance, higher level) with load-sharing across overlapping services.
+  - **Consequences of overload:** zones exceeding local turbine capacity suffer brownouts (`powerOverload = true`, `powered = false`), are capped at Lv.1, lose happiness (now including commercial `-10` and industrial `-10`), and reduce tax yield. Residential tiles exceeding clinic capacity (`clinicOverload = true`) lose the `+8` clinic happiness bonus.
+  - **Spatial decision feedback (`src/renderer.js`, `src/main.js`):**
+    - Hovering with `Ветряк ⚡` (r=5), `Клиника ✚` (r=4), `Парк` (r=3), or `Заводы` (smog r=3) renders the area-of-effect radius ring before placement.
+    - Canvas badges distinguish brownouts (red-rimmed `⚡`), out-of-range unpowered zones (yellow `⚡`), and overloaded turbines/clinics (`!`).
+    - `Службы` (`S`) overlay shows amber for browned-out zones, dashed rose border for overcrowded clinics, coverage rings, and live `load/capacity` pills on each service building.
+    - HUD (`#metric-services-note`) and Tile Inspector display overload warnings, exact service load, and Russian terrain names.
+  - **Bugfixes (`index.html`, `src/main.js`):** removed a stray `</div>` in `#modal-help` that closed `.modal-body` prematurely, and reset `knownMilestones` / `speedBeforeEvent` when starting a starter or random city.
+- **Tested:**
+  - `npm test`: **15/15 passed** (13 existing + 2 new tests in `tests/mandate.test.js` covering power overload brownouts / multi-turbine load sharing and clinic capacity overcrowding).
+  - `npm run build:playable` + `node --check` on the inlined single-file bundle: OK (`sunvale-playable.html` 126,187 bytes, clean syntax).
+- **What's next:**
+  - Add **spatial incidents (fire risk & fire station)** — e.g., overloaded/industrial zones carry fire risk that can spread unless covered by a Fire Station — or **Land Value / Districts** so high-value neighborhoods unlock Lv.3 density and higher tax tiers.
+

@@ -91,6 +91,8 @@ export function createCity({
       clinicCoverage: 0,
       powerCapacity: 0,
       powerDemand: 0,
+      powerOverloadedZones: 0,
+      clinicOverloadedZones: 0,
       unemployment: 0,
     },
     budget: {
@@ -363,7 +365,12 @@ export function recomputeSimulationFields(city) {
       tile.pollution = 0;
       tile.parkBonus = 0;
       tile.powered = false;
+      tile.powerOverload = false;
       tile.clinicCovered = false;
+      tile.clinicOverload = false;
+      tile.serviceLoad = 0;
+      tile.serviceCapacity = 0;
+      tile.serviceOverloaded = false;
 
       if (tile.type === TILE_TYPE.ROAD) {
         roadCount++;
@@ -390,10 +397,13 @@ export function recomputeSimulationFields(city) {
         } else if (tile.type === TILE_TYPE.CLINIC) {
           clinics.push(tile);
         } else if (tile.type === TILE_TYPE.INDUSTRIAL) {
+          updateTileCapacity(tile);
           industries.push(tile);
         } else if (tile.type === TILE_TYPE.RESIDENTIAL) {
+          updateTileCapacity(tile);
           residentials.push(tile);
         } else if (tile.type === TILE_TYPE.COMMERCIAL) {
+          updateTileCapacity(tile);
           commercials.push(tile);
         }
       } else {
@@ -431,30 +441,147 @@ export function recomputeSimulationFields(city) {
     }
   }
 
-  // Pass 2b: Civic services coverage (power & clinic radius; plant must touch a road)
+  // Pass 2b: Civic services coverage with real capacity enforcement (plant/clinic must touch a road)
+  const zones = [...residentials, ...commercials, ...industries];
+  const powerRadius = TOOL_META[TOOLS.POWER].radius;
+  const powerPlantCap = TOOL_META[TOOLS.POWER].capacity;
+  const activePlants = [];
   let powerCapacity = 0;
+
   for (const plant of powerPlants) {
     if (!plant.connected) continue;
-    powerCapacity += TOOL_META[TOOLS.POWER].capacity;
-    const r = TOOL_META[TOOLS.POWER].radius;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.hypot(dx, dy) > r + 0.4) continue;
+    plant.serviceCapacity = powerPlantCap;
+    powerCapacity += powerPlantCap;
+    activePlants.push({ tile: plant, remaining: powerPlantCap });
+    for (let dy = -powerRadius; dy <= powerRadius; dy++) {
+      for (let dx = -powerRadius; dx <= powerRadius; dx++) {
+        if (Math.hypot(dx, dy) > powerRadius + 0.4) continue;
         const t = getTile(city, plant.x + dx, plant.y + dy);
-        if (t) t.powered = true;
+        if (
+          t &&
+          t.type !== TILE_TYPE.RESIDENTIAL &&
+          t.type !== TILE_TYPE.COMMERCIAL &&
+          t.type !== TILE_TYPE.INDUSTRIAL
+        ) {
+          t.powered = true;
+        }
       }
     }
   }
-  let clinicCapacity = 0;
+
+  const powerCandidates = [];
+  for (const z of zones) {
+    const covering = [];
+    for (const p of activePlants) {
+      const d = Math.hypot(z.x - p.tile.x, z.y - p.tile.y);
+      if (d <= powerRadius + 0.4) {
+        covering.push({ plant: p, dist: d });
+      }
+    }
+    if (covering.length > 0) {
+      covering.sort((a, b) => a.dist - b.dist);
+      powerCandidates.push({ tile: z, covering, minDist: covering[0].dist });
+    }
+  }
+
+  powerCandidates.sort((a, b) => {
+    if (a.tile.connected !== b.tile.connected) return a.tile.connected ? -1 : 1;
+    if (Math.abs(a.minDist - b.minDist) > 1e-6) return a.minDist - b.minDist;
+    if (a.tile.level !== b.tile.level) return b.tile.level - a.tile.level;
+    if (a.tile.y !== b.tile.y) return a.tile.y - b.tile.y;
+    return a.tile.x - b.tile.x;
+  });
+
+  let powerOverloadedZones = 0;
+  for (const item of powerCandidates) {
+    const z = item.tile;
+    const need = z.population + z.jobs;
+    const avail = item.covering.reduce((sum, entry) => sum + entry.plant.remaining, 0);
+    if (avail >= need) {
+      z.powered = true;
+      z.powerOverload = false;
+      let left = need;
+      for (const entry of item.covering) {
+        if (left <= 0) break;
+        const take = Math.min(entry.plant.remaining, left);
+        entry.plant.remaining -= take;
+        entry.plant.tile.serviceLoad += take;
+        left -= take;
+      }
+    } else {
+      z.powered = false;
+      z.powerOverload = true;
+      powerOverloadedZones++;
+      for (const entry of item.covering) {
+        entry.plant.tile.serviceOverloaded = true;
+      }
+    }
+  }
+
+  const clinicRadius = TOOL_META[TOOLS.CLINIC].radius;
+  const clinicUnitCap = TOOL_META[TOOLS.CLINIC].capacity;
+  const activeClinics = [];
+
   for (const clinic of clinics) {
     if (!clinic.connected) continue;
-    clinicCapacity += TOOL_META[TOOLS.CLINIC].capacity;
-    const r = TOOL_META[TOOLS.CLINIC].radius;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.hypot(dx, dy) > r + 0.4) continue;
+    clinic.serviceCapacity = clinicUnitCap;
+    activeClinics.push({ tile: clinic, remaining: clinicUnitCap });
+    for (let dy = -clinicRadius; dy <= clinicRadius; dy++) {
+      for (let dx = -clinicRadius; dx <= clinicRadius; dx++) {
+        if (Math.hypot(dx, dy) > clinicRadius + 0.4) continue;
         const t = getTile(city, clinic.x + dx, clinic.y + dy);
-        if (t) t.clinicCovered = true;
+        if (t && t.type !== TILE_TYPE.RESIDENTIAL) {
+          t.clinicCovered = true;
+        }
+      }
+    }
+  }
+
+  const clinicCandidates = [];
+  for (const res of residentials) {
+    const covering = [];
+    for (const c of activeClinics) {
+      const d = Math.hypot(res.x - c.tile.x, res.y - c.tile.y);
+      if (d <= clinicRadius + 0.4) {
+        covering.push({ clinic: c, dist: d });
+      }
+    }
+    if (covering.length > 0) {
+      covering.sort((a, b) => a.dist - b.dist);
+      clinicCandidates.push({ tile: res, covering, minDist: covering[0].dist });
+    }
+  }
+
+  clinicCandidates.sort((a, b) => {
+    if (a.tile.connected !== b.tile.connected) return a.tile.connected ? -1 : 1;
+    if (Math.abs(a.minDist - b.minDist) > 1e-6) return a.minDist - b.minDist;
+    if (a.tile.level !== b.tile.level) return b.tile.level - a.tile.level;
+    if (a.tile.y !== b.tile.y) return a.tile.y - b.tile.y;
+    return a.tile.x - b.tile.x;
+  });
+
+  let clinicOverloadedZones = 0;
+  for (const item of clinicCandidates) {
+    const res = item.tile;
+    const need = res.population;
+    const avail = item.covering.reduce((sum, entry) => sum + entry.clinic.remaining, 0);
+    if (avail >= need) {
+      res.clinicCovered = true;
+      res.clinicOverload = false;
+      let left = need;
+      for (const entry of item.covering) {
+        if (left <= 0) break;
+        const take = Math.min(entry.clinic.remaining, left);
+        entry.clinic.remaining -= take;
+        entry.clinic.tile.serviceLoad += take;
+        left -= take;
+      }
+    } else {
+      res.clinicCovered = false;
+      res.clinicOverload = true;
+      clinicOverloadedZones++;
+      for (const entry of item.covering) {
+        entry.clinic.tile.serviceOverloaded = true;
       }
     }
   }
@@ -547,7 +674,7 @@ export function recomputeSimulationFields(city) {
       }
     }
     com.happiness = clamp(
-      Math.round(66 + taxEffect + (com.connected ? 5 : -25) - Math.min(20, Math.max(0, (maxAdjCongestion - 0.7) * 28))),
+      Math.round(66 + taxEffect + (com.connected ? 5 : -25) + (com.powered ? 0 : -10) - Math.min(20, Math.max(0, (maxAdjCongestion - 0.7) * 28))),
       10,
       100
     );
@@ -557,7 +684,11 @@ export function recomputeSimulationFields(city) {
     updateTileCapacity(ind);
     industrialJobs += ind.jobs;
     if (!ind.connected) unconnectedZones++;
-    ind.happiness = clamp(Math.round(68 + taxEffect + (ind.connected ? 5 : -25)), 10, 100);
+    ind.happiness = clamp(
+      Math.round(68 + taxEffect + (ind.connected ? 5 : -25) + (ind.powered ? 0 : -10)),
+      10,
+      100
+    );
   }
 
   let totalTrafficRatio = 0;
@@ -578,8 +709,7 @@ export function recomputeSimulationFields(city) {
   const poweredPop = residentials.filter((r) => r.powered).reduce((a, r) => a + r.population, 0);
   const clinicPop = residentials.filter((r) => r.clinicCovered).reduce((a, r) => a + r.population, 0);
   const powerCoverage = population > 0 ? Math.round((poweredPop / population) * 100) : 100;
-  const clinicCoverage =
-    population > 0 ? Math.round((Math.min(clinicPop, clinicCapacity) / population) * 100) : 0;
+  const clinicCoverage = population > 0 ? Math.round((clinicPop / population) * 100) : 0;
   const powerDemand = population + totalJobs;
   const workforce = Math.round(population * 0.62);
   const unemployment =
@@ -652,6 +782,8 @@ export function recomputeSimulationFields(city) {
     clinicCoverage,
     powerCapacity,
     powerDemand,
+    powerOverloadedZones,
+    clinicOverloadedZones,
     unemployment,
   };
 

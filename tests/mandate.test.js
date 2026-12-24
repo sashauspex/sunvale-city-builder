@@ -152,3 +152,121 @@ test('mandate state survives save/load and old saves still load', () => {
   assert.deepEqual(legacy.completedMilestones, []);
   assert.equal(legacy.pendingEvent, null);
 });
+
+test('power overload browns out excess zones in range and second turbine restores power', () => {
+  const city = createCity({ seed: 2026, starter: false });
+  city.funds = 5000;
+  for (let x = 1; x <= 10; x++) {
+    getTile(city, x, 3).terrain = TERRAIN.GRASS;
+    applyTool(city, x, 3, TOOLS.ROAD);
+  }
+  const turbine1 = getTile(city, 5, 2);
+  turbine1.terrain = TERRAIN.GRASS;
+  applyTool(city, 5, 2, TOOLS.POWER);
+
+  // Place 6 Lv.3 + 1 Lv.2 residential zones (340 > 240 capacity) within radius 5 of turbine1
+  const centerHouse = getTile(city, 5, 4);
+  centerHouse.terrain = TERRAIN.GRASS;
+  applyTool(city, 5, 4, TOOLS.RESIDENTIAL);
+  centerHouse.level = 2;
+
+  const houses = [centerHouse];
+  for (const x of [2, 3, 4, 6, 7, 8]) {
+    const h = getTile(city, x, 4);
+    h.terrain = TERRAIN.GRASS;
+    applyTool(city, x, 4, TOOLS.RESIDENTIAL);
+    h.level = 3;
+    houses.push(h);
+  }
+
+  // Also add an overloaded Lv.1 commercial tile at distance ~3.6 (beyond closer houses)
+  const shop = getTile(city, 9, 4);
+  shop.terrain = TERRAIN.GRASS;
+  applyTool(city, 9, 4, TOOLS.COMMERCIAL);
+  shop.level = 1;
+  shop.growth = 95;
+
+  stepSimulation(city, () => 0.5);
+
+  assert.equal(turbine1.serviceCapacity, 240);
+  assert.ok(turbine1.serviceLoad <= 240, `turbine load ${turbine1.serviceLoad} must not exceed 240`);
+  assert.equal(turbine1.serviceOverloaded, true);
+  assert.ok(city.metrics.powerOverloadedZones > 0, 'excess zones should experience brownout');
+  assert.ok(city.metrics.powerCoverage < 100, 'powerCoverage should drop below 100% on overload');
+
+  const brownoutHouses = houses.filter((h) => h.powerOverload);
+  assert.ok(brownoutHouses.length >= 1, 'at least one Lv.3 house should brown out');
+  assert.equal(shop.powerOverload, true);
+  assert.equal(shop.powered, false);
+  const shopHappyBrownout = shop.happiness;
+
+  // Browned-out Lv.1 shop cannot upgrade to Lv.2
+  stepSimulation(city, () => 0.9);
+  assert.equal(shop.level, 1, 'browned-out zone must not grow past Lv.1');
+
+  // Building a second turbine nearby shares load and restores power
+  const turbine2 = getTile(city, 7, 2);
+  turbine2.terrain = TERRAIN.GRASS;
+  applyTool(city, 7, 2, TOOLS.POWER);
+  stepSimulation(city, () => 0.5);
+
+  assert.equal(city.metrics.powerOverloadedZones, 0, 'second turbine should clear overload');
+  assert.equal(city.metrics.powerCoverage, 100);
+  assert.equal(shop.powered, true);
+  assert.ok(shop.happiness > shopHappyBrownout, 'restoring power should raise commercial happiness');
+});
+
+test('clinic capacity (300) stops serving excess residential tiles until a second clinic is built', () => {
+  const city = createCity({ seed: 2026, starter: false });
+  city.funds = 5000;
+  for (let x = 1; x <= 10; x++) {
+    getTile(city, x, 3).terrain = TERRAIN.GRASS;
+    applyTool(city, x, 3, TOOLS.ROAD);
+  }
+  const turbine1 = getTile(city, 5, 2);
+  turbine1.terrain = TERRAIN.GRASS;
+  applyTool(city, 5, 2, TOOLS.POWER);
+  const turbine2 = getTile(city, 6, 2);
+  turbine2.terrain = TERRAIN.GRASS;
+  applyTool(city, 6, 2, TOOLS.POWER);
+
+  const clinic1 = getTile(city, 4, 2);
+  clinic1.terrain = TERRAIN.GRASS;
+  applyTool(city, 4, 2, TOOLS.CLINIC);
+
+  // Place 7 Lv.3 residential zones (7 * 52 = 364 > 300 capacity) within radius 4 of clinic1
+  const houses = [];
+  for (const x of [2, 3, 4, 5, 6, 7, 8]) {
+    const h = getTile(city, x, 4);
+    h.terrain = TERRAIN.GRASS;
+    applyTool(city, x, 4, TOOLS.RESIDENTIAL);
+    h.level = 3;
+    houses.push(h);
+  }
+
+  stepSimulation(city, () => 0.5);
+
+  assert.equal(clinic1.serviceCapacity, 300);
+  assert.ok(clinic1.serviceLoad <= 300, `clinic load ${clinic1.serviceLoad} must not exceed 300`);
+  assert.equal(clinic1.serviceOverloaded, true);
+  assert.ok(city.metrics.clinicOverloadedZones > 0);
+  assert.ok(city.metrics.clinicCoverage < 100);
+
+  const covered = houses.filter((h) => h.clinicCovered);
+  const overcrowded = houses.filter((h) => h.clinicOverload);
+  assert.ok(covered.length > 0 && overcrowded.length > 0);
+  assert.ok(
+    covered[0].happiness > overcrowded[0].happiness,
+    'covered house should be happier than overcrowded house'
+  );
+
+  // Add second clinic nearby
+  const clinic2 = getTile(city, 7, 2);
+  clinic2.terrain = TERRAIN.GRASS;
+  applyTool(city, 7, 2, TOOLS.CLINIC);
+  stepSimulation(city, () => 0.5);
+
+  assert.equal(city.metrics.clinicOverloadedZones, 0);
+  assert.equal(city.metrics.clinicCoverage, 100);
+});
+
