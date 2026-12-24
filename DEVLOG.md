@@ -1,0 +1,54 @@
+# Sunvale City Builder — Development Log & Project State
+
+## Project Overview
+- **Title:** Sunvale — City Builder Simulator
+- **Location:** `/home/antigravity`
+- **Tech Stack:** Plain HTML5, Vanilla CSS, ES Modules (`src/*.js`), HTML5 2D Canvas, Web Audio API (synthesized UI feedback). Zero runtime build dependencies.
+- **Current Version:** `0.1.0` (Playable First Prototype)
+
+## Architecture & Files
+- `index.html` — Semantic UI shell (HUD, demand meter, speed controls, canvas viewport, overlay bar, tile inspector, tool dock, Budget/Save/Help modals).
+- `styles.css` — Responsive architectural diorama styling with tabular numerals and modal/dock layout.
+- `src/constants.js` — Grid dimensions (`24x18`), terrain/tile/tool definitions, build costs, upkeep, capacity, and storage keys.
+- `src/mapgen.js` — Seeded deterministic PRNG (`Mulberry32`) terrain generator with meadow, winding river, and forest groves.
+- `src/sim.js` — Pure simulation engine (DOM-free): placement & bridge rules, road connectivity, BFS commute traffic propagation, industrial pollution & park buffering, weighted happiness calculation, R/C/I demand, tax/upkeep budget ledger, zone leveling (`Lv.0`–`Lv.3`), and JSON serialization.
+- `src/renderer.js` — Canvas 2D renderer with DPR scaling, pan/zoom camera, auto-connecting roads & river bridges, animated water & commuter cars, multi-level R/C/I sprites, placement previews, and `Map` / `Traffic` / `Happiness` / `Pollution` overlays.
+- `src/audio.js` — Optional synthesized sound effects with mute toggle.
+- `src/main.js` — Browser controller: L-shaped road drag-painting, rectangular zone drag-painting, camera pan/zoom, keyboard shortcuts (`1–7`, `Space`, `T/H/P`, `?`, `Esc`), `localStorage` auto-save (15s) + manual Save/Load/JSON Export/Import.
+- `tests/sim.test.js` — 6 Node.js unit tests covering city init, road/bridge/bulldoze, traffic BFS, pollution/parks, taxes/growth, and serialization.
+- `tests/e2e.py` — Headless Chromium Playwright E2E test verifying startup, HUD, road/zone painting, simulation step, tax slider, overlays, inspector, and save/load persistence.
+
+## Run History
+
+### Run 1 — 2026-12-20 (Initial Playable Prototype)
+- **Built:** Full playable prototype of Sunvale City Builder with 24×18 map, winding river (crossable via Bridges), forest terrain, auto-tiling roads, R/C/I zoning (Lv.0–Lv.3), parks, bulldozer, BFS commute traffic simulation with animated vehicles, happiness/pollution/park radius simulation, dynamic RCI demand, adjustable tax rate (3%–18%) & monthly upkeep budget, speed controls (`Pause`, `1x`, `2x`, `4x`, `+1 Mo`), tile inspector, 3 data overlays, in-game Mayor's Guide, and `localStorage` + JSON save/load.
+- **Tested:**
+  - `npm test` (`node --test tests/*.test.js`): 6/6 passed.
+  - `npm run test:e2e` (`python3 tests/e2e.py` with headless Chromium): passed with 0 console/page errors (also caught and fixed missing `/favicon.ico` via inline SVG favicon).
+- **Known Issues / Limitations:**
+  - No municipal services yet (e.g., Power / Water / Fire or Civic landmarks) — zones only require road connectivity and demand/happiness.
+  - Single-lane visual traffic uses random-walk cars scaled by population/congestion rather than rendering exact commuter origin-destination trips.
+  - No undo/redo stack for accidental drag-builds (only Bulldoze tool).
+- **Next Recommended Step:**
+  - Add a **Power / Utility & Civic Service layer** (e.g., Wind Turbine / Solar Plant / Clinic or School) or **City Milestones & Treasury Trend Chart** (using the existing `city.history` array) plus an **Undo last action** button so players have richer strategic progression and safety against misclicks.
+
+### Run 2 — 2026-12-23 (Mayor's Mandate: services, goals, events) — v0.2.0
+- **Audit first:** v0.1.0 played well (roads/bridges, R/C/I Lv.0–3, BFS commute traffic, pollution/parks, demand, taxes, save/load; 6/6 unit tests) but had no goals, no events, no civic services, no failure pressure (debt was free), and an English UI. Growth was unbounded and decision-free — the "empty game" risk.
+- **Built (one milestone, no rewrite):**
+  - **Civic services:** Wind Turbine ⚡ ($220, $14/mo, radius 5, capacity 240) and Clinic ✚ ($260, $18/mo, radius 4, capacity 300), tools `7`/`8` (bulldoze moved to `9`/`X`). Unpowered zones cap at Lv.1, pay ~half taxes, lose happiness, and show a ⚡ badge; clinic coverage raises residential happiness. Starter hamlet now includes a turbine. New `Services` overlay (`S`): powered green / unpowered red, clinic ring.
+  - **Mayor's Mandate goals:** population milestones Посёлок 60 → Деревня 160 → Городок 360 → Город 700 → Мегаполис 1200, each paying a one-time state grant ($250–$2400). Goal card with progress bar + event log in the HUD; milestone toast on unlock.
+  - **City events with choices:** every ~6 months (pop ≥ 30) one of 6 events (festival, factory investor, storm, flu, благоустройство grant, market fair) pauses time and forces a trade-off choice — money vs happiness modifiers lasting 2–6 months. Deterministic rotation, no repeats in a row; log kept in goal card.
+  - **Economy pressure:** unemployment metric (workforce = 62% of pop) hits happiness/demand; negative treasury charges 2%/mo debt interest, −12 happiness, and freezes zone growth until solvent.
+  - **Russian localization** of the full UI (HUD, dock, inspector, modals, help, calendar, toasts, placement reasons).
+  - Save format extended (milestones/event/modifiers/log); v0.1 saves still load with defaults.
+  - `scripts/build-playable.py` regenerates single-file `sunvale-playable.html` / `sunvale-widget.html` (no build deps).
+- **Tested:**
+  - `npm test`: **13/13 passed** (6 original + 7 new in `tests/mandate.test.js`: starter power, Lv.1 cap without power, clinic happiness, milestone grant, event consequences, debt interest/growth freeze, save/load + legacy save).
+  - Bundle syntax check `node --check` on the inlined single-file JS: OK. Balance sanity: idle starter 36 months → pop 104, solvent, events rotate through all 6.
+  - `tests/e2e.py` updated for RU UI + goal card/services/event choice, but **not run**: no Playwright/Chrome in this environment.
+- **Known issues / Limitations:**
+  - Power capacity is displayed (capacity/demand) but shortage beyond radius coverage does not yet brown-out specific tiles.
+  - Events are text choices only; no spatial disasters (fire/flood tiles) yet.
+  - No undo; single-lane visual traffic unchanged from v0.1.
+- **Next Recommended Step:**
+  - **Districts & land value** (desirability heatmap driving Lv.3 upgrades and rent/tax tiers) or **spatial incidents** (fire spreading from unpowered/industrial tiles, fire station service) — both deepen placement trade-offs. Then a Steam-readiness pass: Godot/Electron packaging decision, store page assets, AI-content disclosure.

@@ -1,0 +1,13 @@
+{
+  "name": "sunvale-city-builder",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous City Builder browser game prototype",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "python3 tests/e2e.py",
+    "serve": "python3 -m http.server 8080",
+    "build:playable": "python3 scripts/build-playable.py"
+  }
+}

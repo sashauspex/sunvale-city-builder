@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sunvale — градостроительный симулятор</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232d8a5e'/%3E%3Crect x='6' y='12' width='9' height='14' fill='%23f8f6f0'/%3E%3Crect x='17' y='7' width='9' height='19' fill='%2338bdf8'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Sunvale — браузерный градостроительный симулятор: дороги, зоны, службы, цели мэра, события с выбором, налоги и сохранения."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="hud-bar" aria-label="Обзор города и управление">
+        <div class="hud-brand">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div>
+            <h1 class="brand-title">Sunvale</h1>
+            <div id="hud-calendar" class="brand-sub">Янв 2026</div>
+          </div>
+        </div>
+
+        <div class="hud-metrics">
+          <div class="metric-card" title="Жители и рабочие места">
+            <span class="metric-label">Население</span>
+            <span id="metric-pop" class="metric-value">0</span>
+            <span id="metric-jobs" class="metric-sub">0 мест</span>
+          </div>
+
+          <div class="metric-card" title="Казна и чистый доход в месяц">
+            <span class="metric-label">Казна</span>
+            <span id="metric-funds" class="metric-value">$0</span>
+            <span id="metric-net" class="metric-sub">+$0/mo</span>
+          </div>
+
+          <div class="metric-card" title="Среднее счастье жителей">
+            <span class="metric-label">Счастье</span>
+            <span id="metric-happy" class="metric-value">70%</span>
+            <span id="metric-happy-note" class="metric-sub">Стабильно</span>
+          </div>
+
+          <div class="metric-card" title="Средняя загрузка дорог">
+            <span class="metric-label">Трафик</span>
+            <span id="metric-traffic" class="metric-value">0%</span>
+            <span id="metric-traffic-note" class="metric-sub">Свободно</span>
+          </div>
+
+          <div class="metric-card" title="Электричество и медицина: покрытие населения">
+            <span class="metric-label">Службы ⚡/✚</span>
+            <span id="metric-services" class="metric-value">—</span>
+            <span id="metric-services-note" class="metric-sub">безработица —</span>
+          </div>
+        </div>
+
+        <div class="hud-demand" aria-label="Спрос на зоны">
+          <div class="demand-col" title="Спрос на жильё">
+            <div class="demand-track">
+              <div id="demand-r-bar" class="demand-fill demand-r"></div>
+            </div>
+            <span>R</span>
+          </div>
+          <div class="demand-col" title="Спрос на коммерцию">
+            <div class="demand-track">
+              <div id="demand-c-bar" class="demand-fill demand-c"></div>
+            </div>
+            <span>C</span>
+          </div>
+          <div class="demand-col" title="Спрос на промышленность">
+            <div class="demand-track">
+              <div id="demand-i-bar" class="demand-fill demand-i"></div>
+            </div>
+            <span>I</span>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <div class="speed-group" role="group" aria-label="Скорость симуляции">
+            <button id="speed-0" class="btn-chip" data-speed="0" title="Пауза (пробел)">Пауза</button>
+            <button id="speed-1" class="btn-chip active" data-speed="1" title="Обычная скорость">1x</button>
+            <button id="speed-2" class="btn-chip" data-speed="2" title="Быстрая скорость">2x</button>
+            <button id="speed-4" class="btn-chip" data-speed="4" title="Очень быстрая">4x</button>
+            <button id="btn-step" class="btn-chip" title="Продвинуть на 1 месяц">+1 мес</button>
+          </div>
+
+          <button id="btn-budget" class="btn-action" title="Налоги и бюджет">Бюджет</button>
+          <button id="btn-save-modal" class="btn-action" title="Сохранить, загрузить, новый город">Город</button>
+          <button id="btn-mute" class="btn-icon" title="Звук" aria-label="Звук">🔊</button>
+          <button id="btn-help" class="btn-icon" title="Как играть (?)" aria-label="Как играть">?</button>
+        </div>
+      </header>
+
+      <main class="viewport-wrap">
+        <canvas id="city-canvas" aria-label="Карта города"></canvas>
+
+        <div class="floating-left">
+          <div class="overlay-bar" role="group" aria-label="Слои карты">
+            <button class="overlay-btn active" data-overlay="none">Карта</button>
+            <button class="overlay-btn" data-overlay="traffic" title="Клавиша T">Трафик</button>
+            <button class="overlay-btn" data-overlay="happiness" title="Клавиша H">Счастье</button>
+            <button class="overlay-btn" data-overlay="pollution" title="Клавиша P">Смог</button>
+            <button class="overlay-btn" data-overlay="services" title="Клавиша S: электричество и клиники">Службы</button>
+          </div>
+
+          <div class="zoom-bar" role="group" aria-label="Масштаб">
+            <button id="zoom-in" class="zoom-btn" title="Приблизить">+</button>
+            <button id="zoom-out" class="zoom-btn" title="Отдалить">−</button>
+            <button id="zoom-fit" class="zoom-btn" title="Вписать карту">Вписать</button>
+          </div>
+
+          <aside id="goal-card" class="goal-card" aria-label="Цель мэра">
+            <div class="goal-head"><span id="goal-title">Хутор</span><span id="goal-next"></span></div>
+            <div class="goal-track"><div id="goal-fill" class="goal-fill"></div></div>
+            <div id="goal-note" class="goal-note">Цель: население 60 — грант $250</div>
+            <div id="event-log" class="event-log"></div>
+          </aside>
+        </div>
+
+        <aside id="inspector-card" class="inspector-card" aria-live="polite">
+          <div class="inspector-header">
+            <span id="insp-title" class="inspector-title">Выберите клетку</span>
+            <span id="insp-coords" class="inspector-coords">—</span>
+          </div>
+          <div id="insp-body" class="inspector-body">
+            Кликните клетку инструментом <strong>Осмотр</strong> или ведите мышью с <strong>Дорогой / Зоной</strong>, чтобы строить. Правая кнопка — панорама карты.
+          </div>
+        </aside>
+
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <div class="dock-wrap">
+          <div id="tool-dock" class="tool-dock" role="toolbar" aria-label="Инструменты строительства">
+            <button class="tool-btn active" data-tool="inspect" title="Осмотр клетки (1)">
+              <span class="tool-swatch swatch-inspect"></span>
+              <span class="tool-name">Осмотр</span>
+              <span class="tool-cost">1</span>
+            </button>
+            <button class="tool-btn" data-tool="road" title="Дорога $15 / мост $60 (2)">
+              <span class="tool-swatch swatch-road"></span>
+              <span class="tool-name">Дорога</span>
+              <span class="tool-cost">$15</span>
+            </button>
+            <button class="tool-btn" data-tool="residential" title="Жилая зона $30 (3)">
+              <span class="tool-swatch swatch-res"></span>
+              <span class="tool-name">Жильё</span>
+              <span class="tool-cost">$30</span>
+            </button>
+            <button class="tool-btn" data-tool="commercial" title="Коммерческая зона $40 (4)">
+              <span class="tool-swatch swatch-com"></span>
+              <span class="tool-name">Коммерция</span>
+              <span class="tool-cost">$40</span>
+            </button>
+            <button class="tool-btn" data-tool="industrial" title="Промышленная зона $45 (5)">
+              <span class="tool-swatch swatch-ind"></span>
+              <span class="tool-name">Заводы</span>
+              <span class="tool-cost">$45</span>
+            </button>
+            <button class="tool-btn" data-tool="park" title="Парк $35 (6)">
+              <span class="tool-swatch swatch-park"></span>
+              <span class="tool-name">Парк</span>
+              <span class="tool-cost">$35</span>
+            </button>
+            <button class="tool-btn" data-tool="power" title="Ветрогенератор $220 (7)">
+              <span class="tool-swatch swatch-power"></span>
+              <span class="tool-name">Ветряк ⚡</span>
+              <span class="tool-cost">$220</span>
+            </button>
+            <button class="tool-btn" data-tool="clinic" title="Клиника $260 (8)">
+              <span class="tool-swatch swatch-clinic"></span>
+              <span class="tool-name">Клиника ✚</span>
+              <span class="tool-cost">$260</span>
+            </button>
+            <button class="tool-btn" data-tool="bulldoze" title="Снос $5 (9 или X)">
+              <span class="tool-swatch swatch-bulldoze"></span>
+              <span class="tool-name">Снос</span>
+              <span class="tool-cost">$5</span>
+            </button>
+          </div>
+          <div id="tool-hint" class="tool-hint">
+            Осмотр клетки: дорога, трафик, счастье и службы.
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Budget & Tax Modal -->
+    <div id="modal-budget" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="budget-heading">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="budget-heading">Бюджет и налоги</h2>
+          <button class="modal-close" data-close="modal-budget" aria-label="Закрыть">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="tax-control">
+            <div class="tax-row">
+              <label for="tax-slider">Ставка налога</label>
+              <strong id="tax-rate-value">9%</strong>
+            </div>
+            <input id="tax-slider" type="range" min="3" max="18" step="1" value="9" />
+            <p class="muted-note">Низкие налоги — счастье и спрос выше. Высокие — казна пополняется быстрее, но жители недовольны.</p>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="ledger-box">
+              <h3>Доходы в месяц</h3>
+              <div class="ledger-line"><span>Налог с жилья</span><span id="bud-res">$0</span></div>
+              <div class="ledger-line"><span>Налог с коммерции</span><span id="bud-com">$0</span></div>
+              <div class="ledger-line"><span>Налог с заводов</span><span id="bud-ind">$0</span></div>
+              <div class="ledger-line ledger-total"><span>Всего доходов</span><span id="bud-rev">$0</span></div>
+            </div>
+            <div class="ledger-box">
+              <h3>Расходы в месяц</h3>
+              <div class="ledger-line"><span>Дороги и мосты</span><span id="bud-road">$0</span></div>
+              <div class="ledger-line"><span>Парки</span><span id="bud-park">$0</span></div>
+              <div class="ledger-line"><span>Ветряки и клиники</span><span id="bud-services">$0</span></div>
+              <div class="ledger-line"><span>Проценты по долгу</span><span id="bud-debt">$0</span></div>
+              <div class="ledger-line ledger-total"><span>Всего расходов</span><span id="bud-upkeep">$0</span></div>
+            </div>
+          </div>
+
+          <div class="net-banner">
+            <span>Чистый поток в месяц</span>
+            <strong id="bud-net">+$0/mo</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save / Load Modal -->
+    <div id="modal-save" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="save-heading">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="save-heading">Город и сохранения</h2>
+          <button class="modal-close" data-close="modal-save" aria-label="Закрыть">×</button>
+        </div>
+        <div class="modal-body stack-gap">
+          <p class="muted-note">
+            Прогресс автосохраняется в браузере каждые 15 секунд. Ниже — ручные сохранения и новый город.
+          </p>
+          <div class="btn-grid">
+            <button id="btn-save-now" class="btn-primary">Сохранить</button>
+            <button id="btn-load-now" class="btn-secondary">Загрузить</button>
+            <button id="btn-export-json" class="btn-secondary">Экспорт JSON</button>
+            <label class="btn-secondary file-btn">
+              Импорт JSON
+              <input id="input-import-json" type="file" accept="application/json,.json" hidden />
+            </label>
+          </div>
+          <hr class="divider" />
+          <div class="btn-grid">
+            <button id="btn-new-starter" class="btn-secondary">Стартовый город</button>
+            <button id="btn-new-random" class="btn-danger-outline">Новая карта</button>
+          </div>
+          <div id="save-status" class="muted-note"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help / Guide Modal -->
+    <div id="modal-help" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-heading">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h2 id="help-heading">Sunvale — руководство мэра</h2>
+          <button class="modal-close" data-close="modal-help" aria-label="Закрыть">×</button>
+        </div>
+        <div class="modal-body help-content">
+          <div class="help-grid">
+            <div class="help-block">
+              <h3>1. Дороги и мосты</h3>
+              <p>Ведите инструментом <strong>Дорога</strong>. Через реку автоматически строится <strong>мост ($60)</strong>. Зоны растут только рядом с дорогой.</p>
+            </div>
+            <div class="help-block">
+              <h3>2. Зоны R / C / I</h3>
+              <p>Следите за полосами спроса. Жители ездят по дорогам на работу в коммерцию и на заводы. Высокая безработица бьёт по счастью и спросу на жильё.</p>
+            </div>
+            <div class="help-block">
+              <h3>3. Электричество и клиники</h3>
+              <p><strong>Ветряк ⚡</strong> даёт энергию в радиусе 5: без неё зоны не растут выше ур. 1 и платят половину налогов. <strong>Клиника ✚</strong> повышает счастье жилья в радиусе 4. Службы стоят денег каждый месяц — не стройте лишнего.</p>
+            </div>
+            <div class="help-block">
+              <h3>4. Цели и события</h3>
+              <p>Карточка слева показывает цель: рост населения открывает статусы от Посёлка до Мегаполиса и гранты штата. Каждые полгода город ставит вас перед выбором — у каждого решения есть цена.</p>
+            </div>
+            <div class="help-block">
+              <h3>5. Счастье, смог, трафик</h3>
+              <p>Заводы дымят: держите их подальше от жилья или буферизуйте парками. Слой <strong>Трафик</strong> покажет пробки — лечится параллельными дорогами и кольцами.</p>
+            </div>
+            <div class="help-block">
+              <h3>6. Казна и долг</h3>
+              <p>Налог в <strong>Бюджете</strong> балансирует рост и доход. Уйдёте в минус — проценты по долгу, жители несчастны, строительство зон замирает.</p>
+            </div>
+          </div>
+</div>
+          <div class="shortcut-strip">
+            <span><strong>1–9</strong> Инструменты</span>
+            <span><strong>Пробел</strong> Пауза</span>
+            <span><strong>T / H / P / S</strong> Слои</span>
+            <span><strong>Правая кнопка</strong> Панорама</span>
+            <span><strong>Колесо</strong> Масштаб</span>
+          </div>
+          <div class="modal-foot">
+            <button id="btn-help-start" class="btn-primary" data-close="modal-help">Строить город</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- City Event Modal -->
+    <div id="modal-event" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="event-heading">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="event-heading">Событие в городе</h2>
+        </div>
+        <div class="modal-body stack-gap">
+          <p id="event-text" class="event-text"></p>
+          <div id="event-choices" class="event-choices"></div>
+          <p class="muted-note">Время в городе остановлено, пока вы не примете решение.</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
